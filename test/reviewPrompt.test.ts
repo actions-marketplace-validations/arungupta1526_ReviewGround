@@ -17,6 +17,7 @@ describe('Review Prompt Builder & Guidelines Ingestion', () => {
     });
 
     assert.ok(prompt.includes('STRICT ANTI-NITPICK FILTER'));
+    assert.ok(prompt.includes('NO STYLISTIC / IDIOMATIC CHURN'));
     assert.ok(prompt.includes('[BLOCKER]'));
     assert.ok(prompt.includes('[WARNING]'));
     assert.ok(prompt.includes('[SUGGESTION]'));
@@ -41,5 +42,15 @@ describe('Review Prompt Builder & Guidelines Ingestion', () => {
 
     assert.ok(prompt.includes('Existing Project Structure'));
     assert.ok(prompt.includes('src/utils/'));
+  });
+
+  it('injects sequence diagram instruction with autonumber directive', () => {
+    const prompt = buildReviewPrompt({
+      reviewLevel: 'standard',
+      truncatedDiff: '+const a = 1;',
+    });
+
+    assert.ok(prompt.includes('ARCHITECTURE & WORKFLOW VISUALIZATION'));
+    assert.ok(prompt.includes('autonumber'));
   });
 });

@@ -33,6 +33,8 @@ export interface SlashCommandConfig {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  maxDiffTokens?: number;
+  maxDiffChars?: number;
   geminiApiKey?: string;
   openaiApiKey?: string;
   anthropicApiKey?: string;
@@ -61,26 +63,29 @@ export type SlashCommandType =
  */
 export function extractChatQuery(commentBody: string): string {
   return commentBody
-    .replace(/@reviewground\s*(ask)?/i, '')
-    .replace(/\/review\s+ask/i, '')
+    .trim()
+    .replace(/^@(?:reviewground|review)\s*(?:ask)?\s*/i, '')
+    .replace(/^\/review\s+ask\s*/i, '')
     .trim();
 }
 
 /**
  * Parses a PR comment body to extract a recognized ReviewGround slash command.
+ * Commands must appear at the beginning of the comment to prevent accidental
+ * triggers when bot handles are mentioned casually in PR discussions.
  */
 export function parseSlashCommand(commentBody: string): SlashCommandType {
   const text = commentBody.trim();
 
-  if (/@reviewground\s+explain/i.test(text)) return 'explain';
-  if (/@reviewground\s+fix/i.test(text)) return 'fix';
-  if (/\/review\s+full/i.test(text)) return 'review-full';
-  if (/\/review\s+security/i.test(text)) return 'review-security';
-  if (/\/review\s+performance/i.test(text)) return 'review-performance';
-  if (/\/review\s+standard/i.test(text)) return 'review-standard';
-  if (/\/review\s+ask\b/i.test(text)) return 'chat';
-  if (/@reviewground\b/i.test(text)) return 'chat';
-  if (/\/review\b/i.test(text)) return 'review-standard';
+  if (/^@(?:reviewground|review)\s+explain\b/i.test(text)) return 'explain';
+  if (/^@(?:reviewground|review)\s+fix\b/i.test(text)) return 'fix';
+  if (/^\/review\s+full\b/i.test(text)) return 'review-full';
+  if (/^\/review\s+security\b/i.test(text)) return 'review-security';
+  if (/^\/review\s+performance\b/i.test(text)) return 'review-performance';
+  if (/^\/review\s+standard\b/i.test(text)) return 'review-standard';
+  if (/^\/review\s+ask\b/i.test(text)) return 'chat';
+  if (/^@(?:reviewground|review)\b/i.test(text)) return 'chat';
+  if (/^\/review\b/i.test(text)) return 'review-standard';
 
   return null;
 }
@@ -202,6 +207,7 @@ async function executeOnDemandReview(
   const focus = focusMap[reviewLevel] ?? focusMap.standard;
   const label = reviewLevel === 'full' ? '🔍 Full Comprehensive' : reviewLevel === 'security' ? '🔒 Security-Focused' : reviewLevel === 'performance' ? '⚡ Performance-Focused' : '📋 Standard';
 
+  const maxDiffBudget = config.maxDiffChars ?? (config.maxDiffTokens ? config.maxDiffTokens * 4 : 400000);
   const prompt = `You are a Principal Software Engineer & DevSecOps Lead reviewing a Pull Request.
 This is an on-demand ${label} review triggered via \`/review ${reviewLevel}\` slash command.
 
@@ -212,7 +218,7 @@ If the code looks clean, respond with "✅ All changes look clean!" and a brief 
 
 Git Diff:
 \`\`\`diff
-${diff.slice(0, 28000)}
+${diff.slice(0, maxDiffBudget)}
 \`\`\``;
 
   const response = await providerManager.executeReview(prompt, options);
@@ -330,7 +336,7 @@ export async function handleSlashCommand(config: SlashCommandConfig): Promise<vo
     model: config.model,
     fallbackModels: config.fallbackModels,
     temperature: config.temperature ?? 0.2,
-    maxTokens: config.maxTokens ?? 2048,
+    maxTokens: config.maxTokens ?? 8192,
     enableSearchGrounding: config.enableSearchGrounding !== false,
   };
 

@@ -91,9 +91,18 @@ inputs:
     default: '0.2'
 
   max-tokens:
-    description: 'Maximum output tokens for the AI review response. Default: 2048'
+    description: 'Maximum output tokens for the AI review response. Default: 8192'
     required: false
-    default: '2048'
+    default: '8192'
+
+  max-diff-tokens:
+    description: 'Maximum token budget for PR diff analysis before prioritization / truncation (default: 100000 = ~400k chars)'
+    required: false
+    default: '100000'
+
+  max-diff-chars:
+    description: 'Maximum character budget for PR diff analysis before prioritization / truncation (overrides max-diff-tokens). Default: 400000'
+    required: false
 
   review-level:
     description: 'Review depth: "critical" (bugs & security only), "standard" (default — bugs, security, performance), "comprehensive" (all including style & docs)'
@@ -108,6 +117,11 @@ inputs:
     description: 'HTML comment tag used to identify sticky PR comments'
     required: false
     default: '<!-- reviewground-code-review -->'
+
+  sticky-comment:
+    description: 'Update the same PR comment in-place (true) or post a new comment on every run/commit (false). Default: true'
+    required: false
+    default: 'true'
 
   pr-number:
     description: 'Pull Request number (auto-detected from workflow event if omitted)'
@@ -131,6 +145,10 @@ inputs:
 
   run-id:
     description: 'GitHub Actions workflow run ID for duration calculation (defaults to GITHUB_RUN_ID)'
+    required: false
+
+  commit-sha:
+    description: 'Commit SHA associated with review and CI verification status (defaults to github.sha)'
     required: false
 
   extra-stages:

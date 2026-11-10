@@ -23,6 +23,7 @@ import {
 } from './utils/actionableSummary.js';
 import { estimateReviewEffort } from './utils/effortEstimator.js';
 import { generatePreMergeChecksBox } from './utils/preMergeChecks.js';
+import { sanitizeMermaidInMarkdown, ensureBalancedCodeFences } from './utils/mermaidSanitizer.js';
 import {
   DEFAULT_COMMENT_TAG,
   CI_SECTION_HEADER,
@@ -57,7 +58,7 @@ export {
  * Truncates a git diff at a clean hunk boundary (on a `diff --git` line)
  * to avoid sending malformed diffs to LLMs.
  */
-export function truncateDiffClean(diff: string, maxChars = 32000): string {
+export function truncateDiffClean(diff: string, maxChars = 400000): string {
   if (diff.length <= maxChars) return diff;
   const truncated = diff.slice(0, maxChars);
   const lastHunkBoundary = truncated.lastIndexOf('\ndiff --git');
@@ -72,12 +73,15 @@ export interface ReviewerConfig {
   repo?: string;
   prNumber?: string;
   runId?: string;
+  commitSha?: string;
   baseBranch?: string;
   provider?: string;
   model?: string;
   fallbackModels?: string[];
   temperature?: number;
   maxTokens?: number;
+  maxDiffTokens?: number;
+  maxDiffChars?: number;
   reviewLevel?: 'critical' | 'standard' | 'comprehensive';
   reviewLanguage?: string;
   ignorePatterns?: string[];
@@ -97,6 +101,7 @@ export interface ReviewerConfig {
   buildResult?: string;
   testResult?: string;
   commentTag?: string;
+  stickyComment?: boolean;
   geminiApiKey?: string;
   openaiApiKey?: string;
   anthropicApiKey?: string;
@@ -258,22 +263,25 @@ export async function runReview(config: ReviewerConfig = {}): Promise<ProviderRe
     }
   }
 
-  // Diff Prioritization & Truncation
+  // Diff Prioritization & Truncation (Default: 100k tokens ≈ 400k characters)
+  const maxDiffBudget = config.maxDiffChars ?? (config.maxDiffTokens ? config.maxDiffTokens * 4 : 400000);
   let truncatedDiff: string;
   let skippedFiles: string[] = [];
-  if (config.enableSmartDiffPriority !== false && diff.length > 28000) {
-    const priorityResult = packPrioritizedDiff(diff, 28000);
-    truncatedDiff = priorityResult.packedDiff;
-    skippedFiles = priorityResult.skippedFiles;
-    console.log(priorityResult.priorityLog);
-    if (priorityResult.skippedFiles.length > 0) {
-      console.log(`🗂️ Skipped files (low priority or budget): ${priorityResult.skippedFiles.slice(0, 10).join(', ')}${priorityResult.skippedFiles.length > 10 ? '...' : ''}`);
-    }
-  } else {
-    truncatedDiff = truncateDiffClean(diff);
-    if (diff.length > 32000) {
+  if (diff.length > maxDiffBudget) {
+    if (config.enableSmartDiffPriority !== false) {
+      const priorityResult = packPrioritizedDiff(diff, maxDiffBudget);
+      truncatedDiff = priorityResult.packedDiff;
+      skippedFiles = priorityResult.skippedFiles;
+      console.log(priorityResult.priorityLog);
+      if (priorityResult.skippedFiles.length > 0) {
+        console.log(`🗂️ Skipped files (low priority or budget): ${priorityResult.skippedFiles.slice(0, 10).join(', ')}${priorityResult.skippedFiles.length > 10 ? '...' : ''}`);
+      }
+    } else {
+      truncatedDiff = truncateDiffClean(diff, maxDiffBudget);
       console.log(`⚠️ Large diff detected (${diff.length} chars) — truncated to ${truncatedDiff.length} chars at clean hunk boundary.`);
     }
+  } else {
+    truncatedDiff = diff;
   }
   console.log(`🤖 Analyzing code diff (${truncatedDiff.length} characters)...`);
 
@@ -349,7 +357,17 @@ export async function runReview(config: ReviewerConfig = {}): Promise<ProviderRe
     } catch {
       console.warn('ℹ️ Could not parse inline_suggestions JSON block from AI output.');
     }
+  } else {
+    // If inline_suggestions block was opened but left unclosed due to token limit, strip it
+    const unclosedSuggestionRegex = /```inline_suggestions\s*([\s\S]*)$/;
+    if (unclosedSuggestionRegex.test(cleanReviewText)) {
+      cleanReviewText = cleanReviewText.replace(unclosedSuggestionRegex, '').trim();
+    }
   }
+
+  // Auto-heal Mermaid diagrams and unclosed code fences to prevent GitHub rendering errors
+  cleanReviewText = sanitizeMermaidInMarkdown(cleanReviewText);
+  cleanReviewText = ensureBalancedCodeFences(cleanReviewText);
 
   // Test coverage detection
   let testCoverageSection = '';
@@ -385,8 +403,9 @@ export async function runReview(config: ReviewerConfig = {}): Promise<ProviderRe
         diffLength: truncatedDiff.length,
         responseLength: response.text.length,
         latencyMs: response.latencyMs,
-        commitSha: process.env.GITHUB_SHA,
+        commitSha: config.commitSha || process.env.COMMIT_SHA || process.env.GITHUB_SHA,
         runId: config.runId || process.env.GITHUB_RUN_ID,
+        repo: config.repo || process.env.GITHUB_REPOSITORY,
         previousHistory,
       })
     : '';
@@ -427,7 +446,18 @@ ${cleanReviewText}${preMergeChecksBox}${testCoverageSection}${agentPromptBox}${r
   }
 
   // Post / Update Sticky PR Comment & Suggestions
-  await postOrUpdatePrComment(markdownOutput, token, repo, prNumber, commentTag);
+  await postOrUpdatePrComment(
+    markdownOutput,
+    token,
+    repo,
+    prNumber,
+    commentTag,
+    config.stickyComment !== false,
+    {
+      commitSha: config.commitSha || process.env.COMMIT_SHA || process.env.GITHUB_SHA,
+      runId: config.runId || process.env.GITHUB_RUN_ID,
+    }
+  );
 
   if (config.enablePruneInlineSuggestions && token && repo && prNumber) {
     await prunePreviousInlineComments(repo, token, prNumber);

@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.7.0](https://github.com/arungupta1526/ReviewGround/compare/v1.6.1...v1.7.0) (2026-11-06)
+
+
+### Features
+
+* **prompt:** instruct LLM to include autonumber in sequence diagrams ([ae0ec80](https://github.com/arungupta1526/ReviewGround/commit/ae0ec80a007c35e54c1b649e02fc58437970fc4f))
+* **prompt:** instruct LLM to include autonumber in sequence diagrams ([47ca19a](https://github.com/arungupta1526/ReviewGround/commit/47ca19af2f038105e3c23dc9a6dcf2e63e6f638a))
+* **reviewer:** make PR diff budget configurable with 100k tokens default and add anti-bikeshedding rule ([69f7ec4](https://github.com/arungupta1526/ReviewGround/commit/69f7ec4448426bb64b4805ffe7a20d82011ed779))
+* **reviewer:** make PR diff budget configurable with 100k tokens default and add anti-bikeshedding rule ([ae7059e](https://github.com/arungupta1526/ReviewGround/commit/ae7059e49ccaafdb168305e26c7dd3bf08bfdc58))
+
+
+### Bug Fixes
+
+* **reviewer:** streamline large-diff conditional branching and eliminate dead else branch ([1a2f951](https://github.com/arungupta1526/ReviewGround/commit/1a2f951c118168762048156a609ae2ecc9acd945))
+
+## [1.6.1](https://github.com/arungupta1526/ReviewGround/compare/v1.6.0...v1.6.1) (2026-10-30)
+
+
+### Bug Fixes
+
+* **reviewer:** auto-heal repeated mermaid sequence arrows, flowchart bleed, and syntax errors ([d214e59](https://github.com/arungupta1526/ReviewGround/commit/d214e5939c15c94c7e14f7e19126ecd791ac56da))
+* **reviewer:** auto-heal repeated mermaid sequence arrows, flowchart bleed, and syntax errors ([9d97f6b](https://github.com/arungupta1526/ReviewGround/commit/9d97f6b8c3165f3a1021cce64a2dfc908695a73c))
+
+## [1.6.0](https://github.com/arungupta1526/ReviewGround/compare/v1.5.0...v1.6.0) (2026-10-27)
+
+
+### Features
+
+* **comments:** add configurable sticky-comment toggle for commit-by-commit timeline ([5ebacae](https://github.com/arungupta1526/ReviewGround/commit/5ebacae12bb214b4a13466a72279b723abceb537))
+* **summary:** track commit sha and show in-progress state on new commits ([463994b](https://github.com/arungupta1526/ReviewGround/commit/463994bf3b3a3d62e2155c81b32bf3bf7f870a51))
+
+
+### Bug Fixes
+
+* **deps:** bump undici override to 6.29.1 and set min node engine to 24.22.1 ([9485abb](https://github.com/arungupta1526/ReviewGround/commit/9485abb3ca2d78db2e591e32cbc48179912b18ae))
+* **metrics:** link CI run numbers to GitHub Actions runs and escape hash fallback ([4840f45](https://github.com/arungupta1526/ReviewGround/commit/4840f45c6442ae5b7ff3af7a17cfa0b6812c66f0))
+* **metrics:** link CI run numbers to GitHub Actions runs and escape hash fallback ([d1ff08c](https://github.com/arungupta1526/ReviewGround/commit/d1ff08c026b94b5dffe5f29e81ff15d3ce58c4fa))
+* **reviewer:** auto-heal LLM arrow syntax glitches in Mermaid sequence diagrams ([b46996e](https://github.com/arungupta1526/ReviewGround/commit/b46996e609c4f548b248c0b2be135672a3d09e0d))
+* **reviewer:** auto-heal LLM arrow syntax glitches in Mermaid sequence diagrams ([ca623b1](https://github.com/arungupta1526/ReviewGround/commit/ca623b17e74a392809f4e24eec857b46f8e5b46a))
+* **reviewer:** heal unclosed Mermaid blocks and raise max-tokens headroom for thinking models ([6fd1364](https://github.com/arungupta1526/ReviewGround/commit/6fd1364a9dc6fa416a9ce5ef585e58a908c282a8))
+* **reviewer:** heal unclosed Mermaid blocks and raise max-tokens headroom for thinking models ([f611ffa](https://github.com/arungupta1526/ReviewGround/commit/f611ffa0d094f2d16c488ba3b8a3fdfa88b51346))
+* **slash:** trigger PR comment commands only on startswith prefix ([221fcdb](https://github.com/arungupta1526/ReviewGround/commit/221fcdb83f9130e28a1932825a0c22a342f4e4fe))
+* **slash:** trigger PR comment commands only on startswith prefix ([da9e45e](https://github.com/arungupta1526/ReviewGround/commit/da9e45ec863cd3e735d40fa5c68a6afd19b8220d))
+* **summary:** prevent markdown backtick collision in ai agent prompt box ([8c8b02d](https://github.com/arungupta1526/ReviewGround/commit/8c8b02dfcfeada476f2ba47d535eab19a067b950))
+* **summary:** resolve actual PR head commit sha from event payload ([a0bce84](https://github.com/arungupta1526/ReviewGround/commit/a0bce8411364506f8ceef5ce350851970fc0ad3b))
+* **summary:** resolve prompt box markdown collision & feat(comments): add sticky-comment toggle ([38378b5](https://github.com/arungupta1526/ReviewGround/commit/38378b5b8f27980b6e20270963dac566a8afa750))
+
 ## [1.5.0](https://github.com/arungupta1526/ReviewGround/compare/v1.4.0...v1.5.0) (2026-10-19)
 
 

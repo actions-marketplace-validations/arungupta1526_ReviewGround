@@ -109,12 +109,13 @@ Some review text
     assert.deepStrictEqual(parseCostHistory('random comment with no tag'), []);
   });
 
-  it('tracks cumulative PR spend and renders multi-run breakdown table', async () => {
+  it('tracks cumulative PR spend and renders multi-run breakdown table with Actions run links', async () => {
     const { generateCostFooter } = await import('../src/metrics/costEstimator.js');
     const previousHistory = [
       {
         run: 1,
         commitSha: '5d8e9ac',
+        runId: '10001',
         model: 'gemini-3.5-flash-lite',
         tokens: 7420,
         costUsd: 0.0008,
@@ -128,16 +129,39 @@ Some review text
       responseLength: 8032,
       latencyMs: 3200,
       commitSha: '2ba692812345678',
+      runId: '10002',
+      repo: 'test-owner/test-repo',
       previousHistory,
     });
 
     assert.ok(multiRunFooter.includes('Cumulative PR Spend: ~$0.0014 (2 CI Runs'));
     assert.ok(multiRunFooter.includes('Cost History per CI Run (2 runs)'));
-    assert.ok(multiRunFooter.includes('Run #1'));
+    assert.ok(multiRunFooter.includes('[Run #1](https://github.com/test-owner/test-repo/actions/runs/10001)'));
     assert.ok(multiRunFooter.includes('`5d8e9ac`'));
-    assert.ok(multiRunFooter.includes('Run #2'));
+    assert.ok(multiRunFooter.includes('[Run #2](https://github.com/test-owner/test-repo/actions/runs/10002)'));
     assert.ok(multiRunFooter.includes('`2ba6928`'));
     assert.ok(multiRunFooter.includes('Total Spend for PR: ~$0.0014'));
+
+    // When runId or repo is omitted, escapes the hash with HTML entity to prevent accidental PR autolinking
+    const fallbackFooter = generateCostFooter({
+      provider: 'gemini',
+      model: 'gemini-3.5-flash-lite',
+      diffLength: 25000,
+      responseLength: 8032,
+      latencyMs: 3200,
+      commitSha: '2ba692812345678',
+      previousHistory: [
+        {
+          run: 1,
+          commitSha: '5d8e9ac',
+          model: 'gemini-3.5-flash-lite',
+          tokens: 7420,
+          costUsd: 0.0008,
+        },
+      ],
+    });
+    assert.ok(fallbackFooter.includes('Run &#35;1'));
+    assert.ok(fallbackFooter.includes('Run &#35;2'));
   });
 });
 
@@ -167,6 +191,94 @@ describe('PR Review Thread Outdated Folding Automation', () => {
       async () => prunePreviousInlineComments('owner/repo', 'fake-token', 'invalid-pr'),
       /Invalid PR number/
     );
+  });
+});
+
+describe('Sticky vs Commit-by-Commit PR Comment Modes', () => {
+  it('postOrUpdatePrComment skips listing existing comments and posts directly when sticky=false', async () => {
+    const { postOrUpdatePrComment } = await import('../src/github/comments.js');
+    const originalFetch = globalThis.fetch;
+    const calls: { url: string; method?: string }[] = [];
+
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calls.push({ url, method: init?.method || 'GET' });
+      return new Response(JSON.stringify({ id: 999 }), { status: 201 });
+    };
+
+    try {
+      await postOrUpdatePrComment('# Review', 'mock-token', 'owner/repo', '12', '<!-- tag -->', false);
+      assert.strictEqual(calls.length, 1);
+      assert.strictEqual(calls[0].method, 'POST');
+      assert.ok(calls[0].url.includes('/issues/12/comments'));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('updateOrCreateStickyComment skips listing existing comments and posts directly when sticky=false', async () => {
+    const { updateOrCreateStickyComment } = await import('../src/github/stickyComment.js');
+    const originalFetch = globalThis.fetch;
+    const calls: { url: string; method?: string }[] = [];
+
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      calls.push({ url, method: init?.method || 'GET' });
+      return new Response(JSON.stringify({ id: 1001 }), { status: 201 });
+    };
+
+    try {
+      await updateOrCreateStickyComment('# CI Summary', 'mock-token', 'owner/repo', '12', '<!-- tag -->', false);
+      assert.strictEqual(calls.length, 1);
+      assert.strictEqual(calls[0].method, 'POST');
+      assert.ok(calls[0].url.includes('/issues/12/comments'));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('updates existing sticky comment marking CI as in-progress for new commit and collapsing previous results', async () => {
+    const { postOrUpdatePrComment } = await import('../src/github/comments.js');
+    const originalFetch = globalThis.fetch;
+    let patchedBody = '';
+
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (init?.method === 'PATCH') {
+        const bodyObj = JSON.parse(init.body as string);
+        patchedBody = bodyObj.body;
+        return new Response(JSON.stringify({ id: 888 }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify([
+          {
+            id: 888,
+            body: `## AI Review\n\n---\n\n### 🚦 CI Pipeline Results & Verification\n\n| Stage | Status |\n|---|---|\n| Build | Passed |\n\n<!-- reviewground-comment -->`,
+          },
+        ]),
+        { status: 200 }
+      );
+    };
+
+    try {
+      await postOrUpdatePrComment(
+        '## Fresh Review for New Commit',
+        'mock-token',
+        'owner/repo',
+        '12',
+        '<!-- reviewground-comment -->',
+        true,
+        { commitSha: 'abcdef123456789' }
+      );
+
+      assert.ok(patchedBody.includes('## Fresh Review for New Commit'));
+      assert.ok(patchedBody.includes('Commit `abcdef1` pushed — CI verification pipeline is in progress...'));
+      assert.ok(patchedBody.includes('<details>'));
+      assert.ok(patchedBody.includes('📜 Previous CI Verification Results'));
+      assert.ok(patchedBody.includes('| Build | Passed |'));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 
